@@ -66,11 +66,11 @@ const active=row=>row?.status!=="cancelled";
 const titles={dashboard:"Tableau de bord",entries:"Entrées",outputs:"Sorties et livraisons",transfers:"Transferts",inventory:"Inventaire",products:"Produits",depots:"Dépôts",clients:"Clients",suppliers:"Fournisseurs",accounts:"Comptes",audit:"Historique",settings:"Paramètres"};
 
 const schemas={
-products:[["name","Produit","text",1],["sku","Référence / SKU","text",1],["unit","Unité : sac, carton, pièce…","text",1],["min","Seuil de stock bas","number",1]],
+products:[["name","Produit","text",1],["unit","Unité : sac, carton, pièce…","text",1],["min","Seuil de stock bas","number",1]],
 depots:[["name","Nom du dépôt","text",1],["address","Adresse"],["manager","Responsable"],["phone","Téléphone","tel"]],
 clients:[["name","Client","text",1],["phone","Téléphone","tel"],["address","Adresse"]],
 suppliers:[["name","Fournisseur","text",1],["phone","Téléphone","tel"],["address","Adresse"]],
-entries:[["date","Date","date",1],["ref","N° bon ou facture","text",1],["product_id","Produit","products",1],["packing","Packing-list"],["qty","Quantité reçue","number",1],["supplier_id","Fournisseur","suppliers",1],["depot_id","Dépôt","depots",1],["lot","Lot"],["expiry","Date d’expiration","date"],["driver","Chauffeur ou trucking"],["note","Remarque"]],
+entries:[["date","Date","date",1],["ref","N° bon ou facture","text",1],["product_id","Produit","products",1],["packing","Packing-list"],["qty","Quantité reçue","number",1],["supplier_id","Fournisseur","suppliers",1],["depot_id","Dépôt","depots",1],["expiry","Date d’expiration","date"],["driver","Chauffeur ou trucking"],["note","Remarque"]],
 outputs:[["date","Date de livraison","date",1],["invoice","Facture","text",1],["invoice_qty","Qté sur la facture","number",1],["product_id","Produit","products",1],["client_id","Client","clients",1],["qty","Avance : quantité livrée cette fois","number",1],["driver","Chauffeur"],["plate","Plaque"],["ref","N° bon de livraison","text",1],["depot_id","Dépôt","depots",1],["phone","Téléphone du chauffeur","tel"],["note","Remarque"]],
 transfers:[["date","Date","date",1],["ref","N° transfert","text",1],["product_id","Produit","products",1],["source_id","Dépôt source","depots",1],["dest_id","Dépôt destination","depots",1],["qty","Quantité","number",1],["driver","Chauffeur ou trucking"],["plate","Plaque"],["note","Remarque"]],
 adjustments:[["date","Date","date",1],["product_id","Produit","products",1],["depot_id","Dépôt","depots",1],["counted_qty","Quantité physiquement comptée","number",1],["note","Motif obligatoire","text",1]]
@@ -142,7 +142,7 @@ ${panel("Dépôts",table(["Dépôt","Responsable","Téléphone"],db.depots.filte
 ${panel("Transferts — tous les résultats filtrés",table(["Date","Produit","Source","Destination","Quantité","État"],transfers.map(r=>[escapeHTML(r.date),escapeHTML(itemName("products",r.product_id)),escapeHTML(itemName("depots",r.source_id)),escapeHTML(itemName("depots",r.dest_id)),number(r.qty),r.status==="cancelled"?'<span class="cancelled">Annulé</span>':"Actif"])))}
 ${panel("Alertes d’inventaire",table(["Produit","Dépôt","Stock","Seuil"],inventory.filter(r=>r.qty<=r.min).map(r=>[escapeHTML(itemName("products",r.product_id)),escapeHTML(itemName("depots",r.depot_id)),number(r.qty),number(r.min)])))}
 ${panel("Balances à livrer — toutes dates et tous dépôts",table(["Facture","Client","Produit","Facturé","Livré","Balance"],pending.map(l=>[escapeHTML(l.invoice),escapeHTML(itemName("clients",l.client_id)),escapeHTML(itemName("products",l.product_id)),number(l.invoice_qty),number(delivered(l.id)),number(Number(l.invoice_qty)-delivered(l.id))])))}
-${panel("Expirations à surveiller",table(["Produit","Lot","Dépôt","Expiration"],expirations.map(r=>[escapeHTML(itemName("products",r.product_id)),escapeHTML(r.lot),escapeHTML(itemName("depots",r.depot_id)),escapeHTML(r.expiry)]))+`<p class="muted">Réceptions expirées ou expirant dans les 30 jours. Pas de décompte du solde par lot : un lot affiché peut déjà avoir été livré.</p>`)}</div>`}
+${panel("Expirations à surveiller",table(["Produit","Dépôt","Expiration"],expirations.map(r=>[escapeHTML(itemName("products",r.product_id)),escapeHTML(itemName("depots",r.depot_id)),escapeHTML(r.expiry)]))+`<p class="muted">Réceptions expirées ou expirant dans les 30 jours. Pas de décompte du solde par réception : une réception affichée peut déjà avoir été livrée.</p>`)}</div>`}
 
 function fieldValue(type,key,row){const def=schemas[type].find(f=>f[0]===key);if(referenceTypes.includes(def?.[2]))return itemName(def[2],row[key]);return row[key]??""}
 
@@ -171,6 +171,8 @@ $("recordForm").onsubmit=async e=>{e.preventDefault();if(saving)return;
 const payload=Object.fromEntries(new FormData(e.target));
 for(const[key,,fieldType,required]of schemas[type]){if(typeof payload[key]==="string")payload[key]=payload[key].trim();if(required&&!String(payload[key]??"").trim()){$("formError").textContent="Remplissez les champs obligatoires.";return}if(fieldType==="number"){payload[key]=Number(payload[key]);if(!Number.isFinite(payload[key])||payload[key]<0){$("formError").textContent="Quantité invalide.";return}}}
 if(["entries","outputs","transfers"].includes(type)&&payload.qty<=0){$("formError").textContent="La quantité doit être supérieure à zéro.";return}
+if(type==="products")payload.sku=row.sku??null;
+if(type==="entries")payload.lot=row.lot??null;
 const serialized=JSON.stringify(payload);if(lastPayload!==null&&lastPayload!==serialized)requestId=crypto.randomUUID();lastPayload=serialized;
 saving=true;$("saveButton").disabled=true;$("cancelButton").disabled=true;$("formError").textContent="";let committed=false;
 try{
