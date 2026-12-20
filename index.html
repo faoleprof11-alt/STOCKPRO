@@ -147,7 +147,7 @@ ${panel("Expirations à surveiller",table(["Produit","Dépôt","Expiration"],exp
 
 function fieldValue(type,key,row){const def=schemas[type].find(f=>f[0]===key);if(referenceTypes.includes(def?.[2]))return itemName(def[2],row[key]);return row[key]??""}
 
-function showList(){const type=page;const rows=(type==="outputs"?enrichedOutputs():db[type]).filter(matches);const defs=schemas[type];const isRef=referenceTypes.includes(type);const canAdd=isRef?admin():true;const canManage=admin();
+function showList(){const type=page;const rows=(type==="outputs"?enrichedOutputs():db[type]).filter(matches);const defs=schemas[type];const isRef=referenceTypes.includes(type);const canAdd=true;const canManage=admin();
 $("content").innerHTML=`${canAdd?`<button class="primary" onclick="editRecord('${type}')">+ Ajouter</button>`:""}${filterBar()}<p class="muted">${rows.length} ligne(s).</p>${table([...defs.map(f=>f[1]),...(type==="outputs"?["Livré cumulé","Balance actuelle"]:[]),"État",...(canManage?["Actions"]:[])],rows.map(r=>[...defs.map(f=>escapeHTML(fieldValue(type,f[0],r))),...(type==="outputs"?[number(delivered(r.invoice_line_id)),number(r.invoice_qty-delivered(r.invoice_line_id))]:[]),r.status==="cancelled"?'<span class="cancelled">Annulé</span>':"Actif",...(canManage?[r.status==="cancelled"?`<span class="cancelled">Annulé</span>`:`<div class="actions"><button onclick="editRecord('${type}','${r.id}')">Modifier</button><button class="danger" onclick="cancelMovement('${type}','${r.id}')">Annuler</button></div>`]:[])]))}`}
 
 function showInventory(){$("content").innerHTML=`${admin()?`<button class="primary" onclick="editRecord('adjustments')">Comptage / ajustement</button>`:""}<p class="muted">Le stock est dérivé des mouvements actifs. Les comptages annulés sont exclus du calcul.</p>${filterBar()}${table(["Produit","Dépôt","Stock","Unité","Seuil","État"],inventoryRows().map(r=>[escapeHTML(itemName("products",r.product_id)),escapeHTML(itemName("depots",r.depot_id)),number(r.qty),escapeHTML(r.unit),number(r.min),r.qty<=0?"Rupture":r.qty<=r.min?"Stock bas":"Disponible"]))}<h2>Historique des comptages</h2>${table(["Date","Produit","Dépôt","Compté","Écart","Motif","État","Actions"],db.adjustments.filter(matches).map(r=>[escapeHTML(r.date),escapeHTML(itemName("products",r.product_id)),escapeHTML(itemName("depots",r.depot_id)),number(r.counted_qty),number(r.delta),escapeHTML(r.note),r.status==="cancelled"?'<span class="cancelled">Annulé</span>':"Actif",admin()&&active(r)?`<div class="actions"><button onclick="editRecord('adjustments','${r.id}')">Modifier</button><button class="danger" onclick="cancelMovement('adjustments','${r.id}')">Annuler</button></div>`:""]))}`}
@@ -156,7 +156,7 @@ function selectOptions(type,selected){return'<option value="">Choisir…</option
 
 function editRecord(type,id){
 if(id&&!admin())return;
-if((referenceTypes.includes(type)||type==="adjustments")&&!admin())return;
+if(type==="adjustments"&&!admin())return;
 const row=db[type]?.find(item=>item.id===id)||{};
 if(id&&movementTypes.includes(type)&&!active(row)){showStatus("Ce mouvement est annulé et ne peut plus être modifié.",true);return}
 const isMovement=movementTypes.includes(type);
