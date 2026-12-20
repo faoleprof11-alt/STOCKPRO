@@ -177,7 +177,7 @@ if(type==="entries")payload.lot=row.lot??null;
 const serialized=JSON.stringify(payload);if(lastPayload!==null&&lastPayload!==serialized)requestId=crypto.randomUUID();lastPayload=serialized;
 saving=true;$("saveButton").disabled=true;$("cancelButton").disabled=true;$("formError").textContent="";let committed=false;
 try{
-if(referenceTypes.includes(type)){const response=id?await client.from(type).update(payload).eq("id",id).select("id").single():await client.from(type).insert({id:requestId,...payload}).select("id").single();if(response.error)throw response.error}
+if(referenceTypes.includes(type)){const response=id?await client.from(type).update(payload).eq("id",id).select("id"):await client.from(type).insert({id:requestId,...payload});if(response.error)throw response.error;if(id&&!response.data?.length)throw Error("Modification refusée ou élément introuvable.")}
 else if(id){const{error}=await client.rpc("stockpro_update_movement",{p_kind:type,p_id:id,p_data:payload,p_request_id:requestId});if(error)throw error}
 else{const{error}=await client.rpc("stockpro_add_movement",{p_kind:type,p_data:payload,p_request_id:requestId});if(error)throw error}
 committed=true;$("modal").close();showStatus("Enregistrement confirmé dans Supabase. Actualisation…");
