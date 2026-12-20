@@ -55,6 +55,7 @@ dialog::backdrop{background:#102c4099}.fields{display:grid;grid-template-columns
 const SUPABASE_URL="https://qcrcuncmgfxojdhcdtno.supabase.co";
 const SUPABASE_PUBLIC_KEY="sb_publishable_5Gugsp17R5waoCb_osr1Kg_v8daehTW";
 const CREATE_USER_FUNCTION="smart-worker";
+const UPDATE_USER_FUNCTION="update-user";
 
 const $=id=>document.getElementById(id);
 const escapeHTML=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -209,7 +210,7 @@ async function deleteReference(type,id){if(!admin()||!referenceTypes.includes(ty
 try{const{data,error}=await client.from(type).delete().eq("id",id).select("id");if(error)throw error;if(!data.length)throw Error("Élément absent ou accès refusé.");showStatus("Suppression confirmée.");await refresh()}catch(x){showStatus("Suppression refusée : "+x.message,true)}}
 
 function showAccounts(){if(!admin())return;
-$("content").innerHTML=`<button class="primary" onclick="createAccount()">+ Créer un compte</button><p class="muted">Les comptes sont gérés dans Supabase. Un administrateur peut créer un compte, changer son rôle et l’activer ou le désactiver.</p>${table(["Nom","E-mail","Rôle","Statut","Actions"],db.profiles.map(p=>[escapeHTML(p.name),escapeHTML(p.email||"—"),p.role==="admin"?"Administrateur":"Utilisateur",p.active?'<span class="active">Actif</span>':'<span class="inactive">Désactivé</span>',p.id===profile.id?'<span class="muted">Votre compte</span>':`<div class="actions"><button onclick="changeRole('${p.id}','${p.role==="admin"?"user":"admin"}')">${p.role==="admin"?"Mettre utilisateur":"Mettre administrateur"}</button><button class="danger" onclick="toggleAccount('${p.id}',${!p.active})">${p.active?"Désactiver":"Activer"}</button></div>`]))}`}
+$("content").innerHTML=`<button class="primary" onclick="createAccount()">+ Créer un compte</button><p class="muted">Les comptes sont gérés dans Supabase. Un administrateur peut créer un compte, corriger son nom ou son e-mail, changer son rôle et l’activer ou le désactiver.</p>${table(["Nom","E-mail","Rôle","Statut","Actions"],db.profiles.map(p=>[escapeHTML(p.name),escapeHTML(p.email||"—"),p.role==="admin"?"Administrateur":"Utilisateur",p.active?'<span class="active">Actif</span>':'<span class="inactive">Désactivé</span>',p.id===profile.id?'<span class="muted">Votre compte</span>':`<div class="actions"><button onclick="editAccount('${p.id}')">Modifier</button><button onclick="changeRole('${p.id}','${p.role==="admin"?"user":"admin"}')">${p.role==="admin"?"Mettre utilisateur":"Mettre administrateur"}</button><button class="danger" onclick="toggleAccount('${p.id}',${!p.active})">${p.active?"Désactiver":"Activer"}</button></div>`]))}`}
 
 function createAccount(){
 if(!admin())return;
@@ -232,6 +233,22 @@ if(data?.error)throw new Error(data.error);
 $("modal").close();showStatus("Compte créé. Actualisation…");await refresh();showStatus("Compte créé avec succès.")
 }
 catch(x){$("accountError").textContent=x.message}
+finally{button.disabled=false}}}
+
+function editAccount(id){
+if(!admin())return;
+const p=db.profiles.find(x=>x.id===id);if(!p)return;
+$("modal").innerHTML=`<h2>Modifier le compte</h2><form id="editAccountForm"><div class="fields"><div><label for="edit_name">Nom complet *</label><input id="edit_name" name="name" value="${escapeHTML(p.name)}" required></div><div><label for="edit_email">Adresse e-mail *</label><input id="edit_email" name="email" type="email" value="${escapeHTML(p.email||"")}" required></div></div><p class="muted">Le mot de passe reste inchangé. Le compte se connectera avec la nouvelle adresse.</p><p id="editAccountError" class="error"></p><div class="footer"><button id="editAccountCancel" type="button">Annuler</button><button id="editAccountSave" class="primary" type="submit">Enregistrer</button></div></form>`;
+$("modal").oncancel=null;$("modal").showModal();
+$("editAccountCancel").onclick=()=>$("modal").close();
+$("editAccountForm").onsubmit=async e=>{e.preventDefault();const button=$("editAccountSave");button.disabled=true;$("editAccountError").textContent="";
+const v=Object.fromEntries(new FormData(e.target));
+try{
+const{data,error}=await client.functions.invoke(UPDATE_USER_FUNCTION,{body:{user_id:id,email:v.email.trim(),name:v.name.trim()}});
+if(error)throw error;
+if(data?.error)throw new Error(data.error);
+$("modal").close();showStatus("Compte modifié. Actualisation…");await refresh();showStatus("Compte modifié avec succès.")
+}catch(x){$("editAccountError").textContent=x.message}
 finally{button.disabled=false}}}
 
 async function changeRole(id,role){
@@ -273,7 +290,7 @@ if(!wb.SheetNames.length){showStatus("Aucun tableau à exporter.",true);return}
 XLSX.writeFile(wb,`CRISTO_${titles[page]}_${today()}.xlsx`);
 showStatus("Fichier Excel généré.")}
 
-function showSettings(){$("content").innerHTML=`<div class="vertical">${panel("Actualisation automatique",`<p>Les données sont actualisées automatiquement toutes les 30 secondes. Les changements effectués sur un autre appareil apparaissent aussi grâce à l’actualisation en temps réel.</p><p>Vous pouvez toujours cliquer sur Actualiser pour forcer une mise à jour.</p>`)}${panel("Comptes et accès",`<p>Les administrateurs peuvent créer des comptes, définir le rôle administrateur ou utilisateur, et activer ou désactiver un compte.</p><p>Un compte désactivé ne peut plus se connecter.</p>`)}${panel("Limites actuelles",`<p>L’import des anciennes données reste à ajouter. Les modifications des listes de référence ne sont pas encore journalisées.</p>`)}</div>`}
+function showSettings(){$("content").innerHTML=`<div class="vertical">${panel("Actualisation automatique",`<p>Les données sont actualisées automatiquement toutes les 30 secondes. Les changements effectués sur un autre appareil apparaissent aussi grâce à l’actualisation en temps réel.</p><p>Vous pouvez toujours cliquer sur Actualiser pour forcer une mise à jour.</p>`)}${panel("Comptes et accès",`<p>Les administrateurs peuvent créer des comptes, corriger leur nom ou leur e-mail, définir le rôle administrateur ou utilisateur, et activer ou désactiver un compte.</p><p>Un compte désactivé ne peut plus se connecter.</p>`)}${panel("Limites actuelles",`<p>L’import des anciennes données reste à ajouter. Les modifications des listes de référence ne sont pas encore journalisées.</p>`)}</div>`}
 
 (async()=>{try{if(!window.supabase)throw Error("Chargement de la bibliothèque Supabase impossible. Vérifiez votre connexion puis rechargez.");client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY);$("app").innerHTML='<main><h1>CRISTO</h1><p>Connexion à Supabase…</p></main>';await openSession()}catch(x){if(client)showLogin();else $("app").innerHTML='<main><h1>CRISTO</h1></main>';showStatus(x.message,true)}})();
 </script>
