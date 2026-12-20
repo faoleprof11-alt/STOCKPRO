@@ -42,6 +42,7 @@ dialog::backdrop{background:#102c4099}.fields{display:grid;grid-template-columns
 <div id="print"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
 <script>
 "use strict";
@@ -129,7 +130,7 @@ function resetFilters(){filters={q:"",depot:"",from:"",to:""};render()}
 function go(destination){page=destination;resetFilters();render()}
 
 function render(){if(!profile)return showLogin();if(["audit","settings","accounts"].includes(page)&&!admin())page="dashboard";
-$("app").innerHTML=`<div class="shell"><aside><h2>StockPro</h2><nav>${Object.entries(titles).filter(([k])=>admin()||!["accounts","audit","settings"].includes(k)).map(([k,v])=>`<button class="${k===page?"active":""}" onclick="go('${k}')">${v}</button>`).join("")}</nav></aside><main><header><div><h1>${titles[page]}</h1><span class="muted">${escapeHTML(profile.name)} · ${admin()?"Administrateur":"Utilisateur"} · Supabase<br>Dernier chargement : ${escapeHTML(loadedAt?.toLocaleString("fr-FR")||"—")}</span></div><div class="actions"><button onclick="refresh()">Actualiser</button>${page!=="settings"&&page!=="accounts"?`<button class="primary" onclick="printPage()">Exporter le tableau en PDF</button>`:""}<button onclick="logout()">Déconnexion</button></div></header><div id="content"></div></main></div>`;
+$("app").innerHTML=`<div class="shell"><aside><h2>StockPro</h2><nav>${Object.entries(titles).filter(([k])=>admin()||!["accounts","audit","settings"].includes(k)).map(([k,v])=>`<button class="${k===page?"active":""}" onclick="go('${k}')">${v}</button>`).join("")}</nav></aside><main><header><div><h1>${titles[page]}</h1><span class="muted">${escapeHTML(profile.name)} · ${admin()?"Administrateur":"Utilisateur"} · Supabase<br>Dernier chargement : ${escapeHTML(loadedAt?.toLocaleString("fr-FR")||"—")}</span></div><div class="actions"><button onclick="refresh()">Actualiser</button>${page!=="settings"&&page!=="accounts"?`<button class="primary" onclick="printPage()">Exporter le tableau en PDF</button><button class="primary" onclick="exportExcel()">Exporter en Excel</button>`:""}<button onclick="logout()">Déconnexion</button></div></header><div id="content"></div></main></div>`;
 if(page==="dashboard")showDashboard();else if(page==="inventory")showInventory();else if(page==="accounts")showAccounts();else if(page==="audit")showAudit();else if(page==="settings")showSettings();else showList()}
 
 function showDashboard(){const inventory=inventoryRows(),entries=db.entries.filter(active).filter(matches),outputs=enrichedOutputs().filter(matches),transfers=db.transfers.filter(active).filter(matches);
@@ -242,6 +243,25 @@ function auditDetail(id){const record=db.audit_log.find(r=>r.id===id);$("modal")
 function printPage(){if(!profile||["settings","accounts"].includes(page))return;const copy=$("content").cloneNode(true);copy.querySelectorAll("button,input,select,.toolbar,.notice,.muted").forEach(e=>e.remove());
 copy.querySelectorAll("table").forEach(item=>{const last=item.querySelector("thead tr")?.lastElementChild;if(["Actions","Détail"].includes(last?.textContent))item.querySelectorAll("tr").forEach(row=>row.lastElementChild?.remove())});
 $("print").innerHTML=`<h1>StockPro</h1><h2>${escapeHTML(titles[page])}</h2><p>Édité par ${escapeHTML(profile.name)} le ${escapeHTML(new Date().toLocaleString("fr-FR"))}.</p>${copy.innerHTML}<p style="margin-top:30px">Signature / cachet : __________________________</p>`;window.print()}
+
+function exportExcel(){
+if(!profile||["settings","accounts"].includes(page))return;
+if(!window.XLSX){showStatus("Bibliothèque Excel non chargée. Vérifiez votre connexion et rechargez.",true);return}
+const wb=XLSX.utils.book_new();
+$("content").querySelectorAll("table").forEach((t,i)=>{
+const copy=t.cloneNode(true);
+const last=copy.querySelector("thead tr")?.lastElementChild;
+if(["Actions","Détail"].includes(last?.textContent.trim()))copy.querySelectorAll("tr").forEach(r=>r.lastElementChild?.remove());
+copy.querySelectorAll("br").forEach(br=>br.replaceWith(" / "));
+const section=t.closest("section.card");
+let title=section?.querySelector("h2")?.textContent;
+if(!title){const prev=t.closest(".scroll")?.previousElementSibling;title=prev&&prev.tagName==="H2"?prev.textContent:titles[page]}
+let name=title.replace(/[\[\]:*?\/\\]/g," ").trim().slice(0,28)||"Feuille";
+if(wb.SheetNames.includes(name))name=name.slice(0,25)+" "+(i+1);
+XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(copy),name)});
+if(!wb.SheetNames.length){showStatus("Aucun tableau à exporter.",true);return}
+XLSX.writeFile(wb,`StockPro_${titles[page]}_${today()}.xlsx`);
+showStatus("Fichier Excel généré.")}
 
 function showSettings(){$("content").innerHTML=`<div class="vertical">${panel("Actualisation automatique",`<p>Les données sont actualisées automatiquement toutes les 30 secondes. Les changements effectués sur un autre appareil apparaissent aussi grâce à l’actualisation en temps réel.</p><p>Vous pouvez toujours cliquer sur Actualiser pour forcer une mise à jour.</p>`)}${panel("Comptes et accès",`<p>Les administrateurs peuvent créer des comptes, définir le rôle administrateur ou utilisateur, et activer ou désactiver un compte.</p><p>Un compte désactivé ne peut plus se connecter.</p>`)}${panel("Limites actuelles",`<p>L’import des anciennes données reste à ajouter. Les modifications des listes de référence ne sont pas encore journalisées.</p>`)}</div>`}
 
