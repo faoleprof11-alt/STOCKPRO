@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StockPro v2</title>
+<title>CRISTO</title>
 
 <style>
 :root{--nav:#123247;--green:#087f68;--blue:#2c6397;--background:#f1f5f9;--border:#cddae5;--text:#20394c}
@@ -88,7 +88,7 @@ function setButtonBusy(button,busy,text){if(!button)return;if(busy){button.datas
 
 function showStatus(message,error=false){$("status").textContent=message;$("status").className=error?"error":"success"}
 
-function showLogin(){page="dashboard";$("app").innerHTML=`<section class="auth"><h1>StockPro</h1><p>Connexion Supabase · Données partagées</p><div class="notice">Utilisez l’adresse e-mail et le mot de passe créés dans Supabase Auth. Les anciennes données locales ne sont pas encore importées.</div><form id="loginForm"><label>Adresse e-mail</label><input name="email" type="email" autocomplete="username" required><label>Mot de passe</label><input name="password" type="password" autocomplete="current-password" required><button class="primary">Se connecter</button><p id="loginError" class="error"></p></form></section>`;
+function showLogin(){page="dashboard";$("app").innerHTML=`<section class="auth"><h1>CRISTO</h1><p>Connexion Supabase · Données partagées</p><div class="notice">Utilisez l’adresse e-mail et le mot de passe créés dans Supabase Auth. Les anciennes données locales ne sont pas encore importées.</div><form id="loginForm"><label>Adresse e-mail</label><input name="email" type="email" autocomplete="username" required><label>Mot de passe</label><input name="password" type="password" autocomplete="current-password" required><button class="primary">Se connecter</button><p id="loginError" class="error"></p></form></section>`;
 $("loginForm").onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector("button");button.disabled=true;$("loginError").textContent="";try{const v=Object.fromEntries(new FormData(e.target));const{error}=await client.auth.signInWithPassword({email:v.email.trim(),password:v.password});if(error)throw error;await openSession()}catch(x){$("loginError").textContent=x.message}finally{button.disabled=false}}}
 
 async function readAll(table){const rows=[];for(let start=0;;start+=500){const{data,error}=await client.from(table).select("*").order("id").range(start,start+499);if(error)throw Error(table+" : "+error.message);rows.push(...data);if(data.length<500)break}return rows}
@@ -139,7 +139,7 @@ function resetFilters(){filters={q:"",depot:"",from:"",to:""};render()}
 function go(destination){page=destination;resetFilters();render()}
 
 function render(){if(!profile)return showLogin();if(["audit","settings","accounts"].includes(page)&&!admin())page="dashboard";
-$("app").innerHTML=`<div class="shell"><aside><h2>StockPro</h2><nav>${Object.entries(titles).filter(([k])=>admin()||!["accounts","audit","settings"].includes(k)).map(([k,v])=>`<button class="${k===page?"active":""}" onclick="go('${k}')">${v}</button>`).join("")}</nav></aside><main><header><div><h1>${titles[page]}</h1><span class="muted">${escapeHTML(profile.name)} · ${admin()?"Administrateur":"Utilisateur"} · Supabase<br>Dernier chargement : ${escapeHTML(loadedAt?.toLocaleString("fr-FR")||"—")}</span></div><div class="actions"><button onclick="refresh()">Actualiser</button>${page!=="settings"&&page!=="accounts"?`<button class="primary" onclick="printPage()">Exporter le tableau en PDF</button><button class="primary" onclick="exportExcel()">Exporter en Excel</button>`:""}<button onclick="logout()">Déconnexion</button></div></header><div id="content"></div></main></div>`;
+$("app").innerHTML=`<div class="shell"><aside><h2>CRISTO</h2><nav>${Object.entries(titles).filter(([k])=>admin()||!["accounts","audit","settings"].includes(k)).map(([k,v])=>`<button class="${k===page?"active":""}" onclick="go('${k}')">${v}</button>`).join("")}</nav></aside><main><header><div><h1>${titles[page]}</h1><span class="muted">${escapeHTML(profile.name)} · ${admin()?"Administrateur":"Utilisateur"} · Supabase<br>Dernier chargement : ${escapeHTML(loadedAt?.toLocaleString("fr-FR")||"—")}</span></div><div class="actions"><button onclick="refresh()">Actualiser</button>${page!=="settings"&&page!=="accounts"?`<button class="primary" onclick="printPage()">Exporter le tableau en PDF</button><button class="primary" onclick="exportExcel()">Exporter en Excel</button>`:""}<button onclick="logout()">Déconnexion</button></div></header><div id="content"></div></main></div>`;
 if(page==="dashboard")showDashboard();else if(page==="inventory")showInventory();else if(page==="accounts")showAccounts();else if(page==="audit")showAudit();else if(page==="settings")showSettings();else showList()}
 
 function showDashboard(){const inventory=inventoryRows(),entries=db.entries.filter(active).filter(matches),outputs=enrichedOutputs().filter(matches),transfers=db.transfers.filter(active).filter(matches);
@@ -252,7 +252,7 @@ function auditDetail(id){const record=db.audit_log.find(r=>r.id===id);$("modal")
 
 function printPage(){if(!profile||["settings","accounts"].includes(page))return;const copy=$("content").cloneNode(true);copy.querySelectorAll("button,input,select,.toolbar,.notice,.muted").forEach(e=>e.remove());
 copy.querySelectorAll("table").forEach(item=>{const last=item.querySelector("thead tr")?.lastElementChild;if(["Actions","Détail"].includes(last?.textContent))item.querySelectorAll("tr").forEach(row=>row.lastElementChild?.remove())});
-$("print").innerHTML=`<h1>StockPro</h1><h2>${escapeHTML(titles[page])}</h2><p>Édité par ${escapeHTML(profile.name)} le ${escapeHTML(new Date().toLocaleString("fr-FR"))}.</p>${copy.innerHTML}<p style="margin-top:30px">Signature / cachet : __________________________</p>`;window.print()}
+$("print").innerHTML=`<h1>CRISTO</h1><h2>${escapeHTML(titles[page])}</h2><p>Édité par ${escapeHTML(profile.name)} le ${escapeHTML(new Date().toLocaleString("fr-FR"))}.</p>${copy.innerHTML}<p style="margin-top:30px">Signature / cachet : __________________________</p>`;window.print()}
 
 function exportExcel(){
 if(!profile||["settings","accounts"].includes(page))return;
@@ -270,12 +270,12 @@ let name=title.replace(/[\[\]:*?\/\\]/g," ").trim().slice(0,28)||"Feuille";
 if(wb.SheetNames.includes(name))name=name.slice(0,25)+" "+(i+1);
 XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(copy),name)});
 if(!wb.SheetNames.length){showStatus("Aucun tableau à exporter.",true);return}
-XLSX.writeFile(wb,`StockPro_${titles[page]}_${today()}.xlsx`);
+XLSX.writeFile(wb,`CRISTO_${titles[page]}_${today()}.xlsx`);
 showStatus("Fichier Excel généré.")}
 
 function showSettings(){$("content").innerHTML=`<div class="vertical">${panel("Actualisation automatique",`<p>Les données sont actualisées automatiquement toutes les 30 secondes. Les changements effectués sur un autre appareil apparaissent aussi grâce à l’actualisation en temps réel.</p><p>Vous pouvez toujours cliquer sur Actualiser pour forcer une mise à jour.</p>`)}${panel("Comptes et accès",`<p>Les administrateurs peuvent créer des comptes, définir le rôle administrateur ou utilisateur, et activer ou désactiver un compte.</p><p>Un compte désactivé ne peut plus se connecter.</p>`)}${panel("Limites actuelles",`<p>L’import des anciennes données reste à ajouter. Les modifications des listes de référence ne sont pas encore journalisées.</p>`)}</div>`}
 
-(async()=>{try{if(!window.supabase)throw Error("Chargement de la bibliothèque Supabase impossible. Vérifiez votre connexion puis rechargez.");client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY);$("app").innerHTML='<main><h1>StockPro</h1><p>Connexion à Supabase…</p></main>';await openSession()}catch(x){if(client)showLogin();else $("app").innerHTML='<main><h1>StockPro</h1></main>';showStatus(x.message,true)}})();
+(async()=>{try{if(!window.supabase)throw Error("Chargement de la bibliothèque Supabase impossible. Vérifiez votre connexion puis rechargez.");client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY);$("app").innerHTML='<main><h1>CRISTO</h1><p>Connexion à Supabase…</p></main>';await openSession()}catch(x){if(client)showLogin();else $("app").innerHTML='<main><h1>CRISTO</h1></main>';showStatus(x.message,true)}})();
 </script>
 </body>
 </html>
