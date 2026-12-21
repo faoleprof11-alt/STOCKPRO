@@ -115,10 +115,6 @@ function stopRealtime(){clearTimeout(realtimeTimer);if(realtimeChannel){client?.
 
 function scheduleRealtimeRefresh(){clearTimeout(realtimeTimer);realtimeTimer=setTimeout(()=>refresh(true),1500)}
 
-async function renewSession(){if(!client||!profile)return;try{const{data:{session}}=await client.auth.getSession();if(!session){await openSession();return}const left=(session.expires_at*1000)-Date.now();if(left<120000){const{error}=await client.auth.refreshSession();if(error)throw error}}catch(x){showStatus("Session expirée. Reconnectez-vous.",true)}}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)renewSession().then(()=>refresh(true))});
-window.addEventListener("online",()=>renewSession().then(()=>refresh(true)));
-
 async function logout(){try{const{error}=await client.auth.signOut();if(error)throw error;sessionEpoch++;user=null;profile=null;db={};stopRealtime();clearInterval(refreshTimer);$("modal").close();showLogin();showStatus("Déconnecté.")}catch(x){showStatus(x.message,true)}}
 
 function itemName(type,id){return db[type]?.find(x=>x.id===id)?.name||"—"}
@@ -191,7 +187,6 @@ if(type==="entries")payload.lot=row.lot??null;
 const serialized=JSON.stringify(payload);if(lastPayload!==null&&lastPayload!==serialized)requestId=crypto.randomUUID();lastPayload=serialized;
 saving=true;setBusy(true);setButtonBusy($("saveButton"),true,"Enregistrement…");$("cancelButton").disabled=true;$("recordForm")?.querySelectorAll("input,select").forEach(i=>i.disabled=true);$("formError").textContent="";let committed=false;
 try{
-await renewSession();
 if(referenceTypes.includes(type)){const response=id?await client.from(type).update(payload).eq("id",id).select("id"):await client.rpc("stockpro_add_reference",{p_kind:type,p_data:payload,p_request_id:requestId});if(response.error)throw response.error;if(id&&!response.data?.length)throw Error("Modification refusée ou élément introuvable.")}
 else if(id){const{error}=await client.rpc("stockpro_update_movement",{p_kind:type,p_id:id,p_data:payload,p_request_id:requestId});if(error)throw error}
 else{const{error}=await client.rpc("stockpro_add_movement",{p_kind:type,p_data:payload,p_request_id:requestId});if(error)throw error}
@@ -207,7 +202,7 @@ async function cancelMovement(type,id){
 if(!admin()||!movementTypes.includes(type))return;
 if(!confirm("Annuler ce mouvement ? Il sera exclu du stock, mais restera visible dans l’historique."))return;
 setBusy(true);
-try{await renewSession();const{error}=await client.rpc("stockpro_cancel_movement",{p_kind:type,p_id:id,p_request_id:crypto.randomUUID()});if(error)throw error;
+try{const{error}=await client.rpc("stockpro_cancel_movement",{p_kind:type,p_id:id,p_request_id:crypto.randomUUID()});if(error)throw error;
 showStatus("Annulation confirmée dans Supabase. Actualisation…");const epoch=sessionEpoch;const next=await fetchData();if(epoch!==sessionEpoch)return;db=next;loadedAt=new Date();render();showStatus("Mouvement annulé et données actualisées.")}
 catch(x){showStatus("Annulation impossible : "+x.message,true)}finally{setBusy(false)}}
 
