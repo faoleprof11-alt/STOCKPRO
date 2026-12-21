@@ -62,7 +62,7 @@ const escapeHTML=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<
 const number=value=>Number(value).toLocaleString("fr-FR",{maximumFractionDigits:3});
 const today=()=>{const d=new Date();return[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
 
-let client=null,user=null,profile=null,page="dashboard",db={},loadedAt=null,sessionEpoch=0,refreshBusy=false,realtimeChannel=null,refreshTimer=null,realtimeTimer=null;
+let client=null,user=null,profile=null,page="dashboard",db={},loadedAt=null,sessionEpoch=0,refreshBusy=false,realtimeChannel=null,refreshTimer=null,realtimeTimer=null,loggingOut=false;
 let filters={q:"",depot:"",from:"",to:""};
 
 const admin=()=>profile?.role==="admin";
@@ -87,14 +87,29 @@ let busyCount=0;
 function setBusy(on){busyCount=Math.max(0,busyCount+(on?1:-1));$("topbar").style.display=busyCount?"block":"none"}
 function setButtonBusy(button,busy,text){if(!button)return;if(busy){button.dataset.label=button.innerHTML;button.innerHTML=`<span class="spinner"></span>${text}`;button.disabled=true}else{if(button.dataset.label!==undefined)button.innerHTML=button.dataset.label;button.disabled=false}}
 
-function showStatus(message,error=false){$("status").textContent=message;$("status").className=error?"error":"success"}
+function showStatus(message,error=false){
+if(String(message).includes("SESSION_EXPIRED")){sessionExpired();return}
+$("status").textContent=message;$("status").className=error?"error":"success"}
+
+async function ensureSession(){
+const{data:{session}}=await client.auth.getSession();
+if(!session)throw Error("SESSION_EXPIRED");
+const{data,error}=await client.from("profiles").select("id").eq("id",session.user.id).maybeSingle();
+if(error)throw error;
+if(!data)throw Error("SESSION_EXPIRED")}
+
+function sessionExpired(){
+sessionEpoch++;user=null;profile=null;db={};stopRealtime();clearInterval(refreshTimer);
+try{if($("modal").open)$("modal").close()}catch(e){}
+showLogin();
+$("status").textContent="Session expirée. Reconnectez-vous.";$("status").className="error"}
 
 function showLogin(){page="dashboard";$("app").innerHTML=`<section class="auth"><h1>CRISTO</h1><p>Connexion Supabase · Données partagées</p><div class="notice">Utilisez l’adresse e-mail et le mot de passe créés dans Supabase Auth. Les anciennes données locales ne sont pas encore importées.</div><form id="loginForm"><label>Adresse e-mail</label><input name="email" type="email" autocomplete="username" required><label>Mot de passe</label><input name="password" type="password" autocomplete="current-password" required><button class="primary">Se connecter</button><p id="loginError" class="error"></p></form></section>`;
 $("loginForm").onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector("button");button.disabled=true;$("loginError").textContent="";try{const v=Object.fromEntries(new FormData(e.target));const{error}=await client.auth.signInWithPassword({email:v.email.trim(),password:v.password});if(error)throw error;await openSession()}catch(x){$("loginError").textContent=x.message}finally{button.disabled=false}}}
 
 async function readAll(table){const rows=[];for(let start=0;;start+=500){const{data,error}=await client.from(table).select("*").order("id").range(start,start+499);if(error)throw Error(table+" : "+error.message);rows.push(...data);if(data.length<500)break}return rows}
 
-async function fetchData(){const result={};const tables=[...referenceTypes,"entries","invoice_lines","outputs","transfers","adjustments"];if(admin()){tables.push("audit_log");tables.push("profiles")}
+async function fetchData(){await ensureSession();const result={};const tables=[...referenceTypes,"entries","invoice_lines","outputs","transfers","adjustments"];if(admin()){tables.push("audit_log");tables.push("profiles")}
 for(const table of tables)result[table]=await readAll(table);result.audit_log=result.audit_log||[];result.profiles=result.profiles||[];return result}
 
 async function openSession(){const epoch=++sessionEpoch;const{data:{session},error}=await client.auth.getSession();if(error)throw error;if(!session){user=null;profile=null;db={};stopRealtime();showLogin();return}
@@ -115,7 +130,7 @@ function stopRealtime(){clearTimeout(realtimeTimer);if(realtimeChannel){client?.
 
 function scheduleRealtimeRefresh(){clearTimeout(realtimeTimer);realtimeTimer=setTimeout(()=>refresh(true),1500)}
 
-async function logout(){try{const{error}=await client.auth.signOut();if(error)throw error;sessionEpoch++;user=null;profile=null;db={};stopRealtime();clearInterval(refreshTimer);$("modal").close();showLogin();showStatus("Déconnecté.")}catch(x){showStatus(x.message,true)}}
+async function logout(){try{loggingOut=true;const{error}=await client.auth.signOut();if(error)throw error;sessionEpoch++;user=null;profile=null;db={};stopRealtime();clearInterval(refreshTimer);$("modal").close();showLogin();showStatus("Déconnecté.")}catch(x){showStatus(x.message,true)}finally{loggingOut=false}}
 
 function itemName(type,id){return db[type]?.find(x=>x.id===id)?.name||"—"}
 function enrichedOutputs(){return db.outputs.filter(active).map(o=>{const line=db.invoice_lines.find(i=>i.id===o.invoice_line_id);return{...o,invoice:line?.invoice||"—",invoice_qty:Number(line?.invoice_qty||0),product_id:line?.product_id,client_id:line?.client_id}})}
@@ -187,12 +202,14 @@ if(type==="entries")payload.lot=row.lot??null;
 const serialized=JSON.stringify(payload);if(lastPayload!==null&&lastPayload!==serialized)requestId=crypto.randomUUID();lastPayload=serialized;
 saving=true;setBusy(true);setButtonBusy($("saveButton"),true,"Enregistrement…");$("cancelButton").disabled=true;$("recordForm")?.querySelectorAll("input,select").forEach(i=>i.disabled=true);$("formError").textContent="";let committed=false;
 try{
+await ensureSession();
 if(referenceTypes.includes(type)){const response=id?await client.from(type).update(payload).eq("id",id).select("id"):await client.rpc("stockpro_add_reference",{p_kind:type,p_data:payload,p_request_id:requestId});if(response.error)throw response.error;if(id&&!response.data?.length)throw Error("Modification refusée ou élément introuvable.")}
 else if(id){const{error}=await client.rpc("stockpro_update_movement",{p_kind:type,p_id:id,p_data:payload,p_request_id:requestId});if(error)throw error}
 else{const{error}=await client.rpc("stockpro_add_movement",{p_kind:type,p_data:payload,p_request_id:requestId});if(error)throw error}
 committed=true;$("modal").close();showStatus("Enregistrement confirmé dans Supabase. Actualisation…");
 const epoch=sessionEpoch;const next=await fetchData();if(epoch!==sessionEpoch)return;db=next;loadedAt=new Date();render();showStatus(id?"Modification enregistrée et données actualisées.":"Enregistrement effectué et données actualisées.")
 }catch(x){
+if(String(x.message).includes("SESSION_EXPIRED")){sessionExpired();return}
 if(committed)showStatus("Enregistrement confirmé, mais affichage non actualisé : "+x.message+". Ne recréez pas ce mouvement ; cliquez sur Actualiser.",true);
 else if($("formError"))$("formError").textContent=x.message+" En cas de coupure réseau, réessayez sans fermer le formulaire ni modifier les valeurs.";
 else showStatus(x.message,true)
@@ -202,12 +219,12 @@ async function cancelMovement(type,id){
 if(!admin()||!movementTypes.includes(type))return;
 if(!confirm("Annuler ce mouvement ? Il sera exclu du stock, mais restera visible dans l’historique."))return;
 setBusy(true);
-try{const{error}=await client.rpc("stockpro_cancel_movement",{p_kind:type,p_id:id,p_request_id:crypto.randomUUID()});if(error)throw error;
+try{await ensureSession();const{error}=await client.rpc("stockpro_cancel_movement",{p_kind:type,p_id:id,p_request_id:crypto.randomUUID()});if(error)throw error;
 showStatus("Annulation confirmée dans Supabase. Actualisation…");const epoch=sessionEpoch;const next=await fetchData();if(epoch!==sessionEpoch)return;db=next;loadedAt=new Date();render();showStatus("Mouvement annulé et données actualisées.")}
 catch(x){showStatus("Annulation impossible : "+x.message,true)}finally{setBusy(false)}}
 
 async function deleteReference(type,id){if(!admin()||!referenceTypes.includes(type))return;if(!confirm("Supprimer cet élément ? La base bloquera la suppression s’il est utilisé par un mouvement."))return;
-try{const{data,error}=await client.from(type).delete().eq("id",id).select("id");if(error)throw error;if(!data.length)throw Error("Élément absent ou accès refusé.");showStatus("Suppression confirmée.");await refresh()}catch(x){showStatus("Suppression refusée : "+x.message,true)}}
+try{await ensureSession();const{data,error}=await client.from(type).delete().eq("id",id).select("id");if(error)throw error;if(!data.length)throw Error("Élément absent ou accès refusé.");showStatus("Suppression confirmée.");await refresh()}catch(x){showStatus("Suppression refusée : "+x.message,true)}}
 
 function showAccounts(){if(!admin())return;
 $("content").innerHTML=`<button class="primary" onclick="createAccount()">+ Créer un compte</button><p class="muted">Les comptes sont gérés dans Supabase. Un administrateur peut créer un compte, corriger son nom ou son e-mail, changer son rôle et l’activer ou le désactiver.</p>${table(["Nom","E-mail","Rôle","Statut","Actions"],db.profiles.map(p=>[escapeHTML(p.name),escapeHTML(p.email||"—"),p.role==="admin"?"Administrateur":"Utilisateur",p.active?'<span class="active">Actif</span>':'<span class="inactive">Désactivé</span>',p.id===profile.id?'<span class="muted">Votre compte</span>':`<div class="actions"><button onclick="editAccount('${p.id}')">Modifier</button><button onclick="changeRole('${p.id}','${p.role==="admin"?"user":"admin"}')">${p.role==="admin"?"Mettre utilisateur":"Mettre administrateur"}</button><button class="danger" onclick="toggleAccount('${p.id}',${!p.active})">${p.active?"Désactiver":"Activer"}</button></div>`]))}`}
@@ -215,7 +232,7 @@ $("content").innerHTML=`<button class="primary" onclick="createAccount()">+ Cré
 function createAccount(){
 if(!admin())return;
 $("modal").innerHTML=`<h2>Créer un compte</h2><form id="accountForm"><div class="fields"><div><label for="account_name">Nom complet *</label><input id="account_name" name="name" required></div><div><label for="account_email">Adresse e-mail *</label><input id="account_email" name="email" type="email" required></div><div><label for="account_password">Mot de passe *</label><input id="account_password" name="password" type="password" minlength="8" required></div><div><label for="account_role">Rôle *</label><select id="account_role" name="role" required><option value="user">Utilisateur</option><option value="admin">Administrateur</option></select></div></div><p id="accountError" class="error"></p><div class="footer"><button id="accountCancel" type="button">Annuler</button><button id="accountSave" class="primary" type="submit">Créer le compte</button></div></form>`;
-$("modal").showModal();
+$("modal").oncancel=null;$("modal").showModal();
 $("accountCancel").onclick=()=>$("modal").close();
 $("accountForm").onsubmit=async e=>{e.preventDefault();const button=$("accountSave");button.disabled=true;$("accountError").textContent="";
 const v=Object.fromEntries(new FormData(e.target));
@@ -254,13 +271,13 @@ finally{button.disabled=false}}}
 async function changeRole(id,role){
 if(!admin())return;
 if(!confirm(`Changer le rôle de ce compte en ${role==="admin"?"administrateur":"utilisateur"} ?`))return;
-try{const{error}=await client.rpc("stockpro_set_role",{p_user_id:id,p_role:role});if(error)throw error;showStatus("Rôle modifié. Actualisation…");await refresh();showStatus("Rôle modifié avec succès.")}
+try{await ensureSession();const{error}=await client.rpc("stockpro_set_role",{p_user_id:id,p_role:role});if(error)throw error;showStatus("Rôle modifié. Actualisation…");await refresh();showStatus("Rôle modifié avec succès.")}
 catch(x){showStatus("Modification impossible : "+x.message,true)}}
 
 async function toggleAccount(id,nextActive){
 if(!admin())return;
 if(!confirm(nextActive?"Activer ce compte ?":"Désactiver ce compte ? Il ne pourra plus se connecter."))return;
-try{const{error}=await client.rpc("stockpro_set_active",{p_user_id:id,p_active:nextActive});if(error)throw error;showStatus("Statut modifié. Actualisation…");await refresh();showStatus(nextActive?"Compte activé.":"Compte désactivé.")}
+try{await ensureSession();const{error}=await client.rpc("stockpro_set_active",{p_user_id:id,p_active:nextActive});if(error)throw error;showStatus("Statut modifié. Actualisation…");await refresh();showStatus(nextActive?"Compte activé.":"Compte désactivé.")}
 catch(x){showStatus("Modification impossible : "+x.message,true)}}
 
 function showAudit(){$("content").innerHTML=`<p class="muted">Historique serveur des mouvements créés, modifiés et annulés. Les modifications des listes de référence ne sont pas encore journalisées.</p>${table(["Date","Utilisateur (UUID)","Action","Module","Référence","Motif","Détail"],db.audit_log.slice().sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(r=>[escapeHTML(new Date(r.created_at).toLocaleString("fr-FR")),escapeHTML(r.actor_id),escapeHTML(r.action),escapeHTML(r.entity_type),escapeHTML(r.entity_id),escapeHTML(r.reason),`<button onclick="auditDetail('${r.id}')">Voir</button>`]))}`}
@@ -292,7 +309,12 @@ showStatus("Fichier Excel généré.")}
 
 function showSettings(){$("content").innerHTML=`<div class="vertical">${panel("Actualisation automatique",`<p>Les données sont actualisées automatiquement toutes les 30 secondes. Les changements effectués sur un autre appareil apparaissent aussi grâce à l’actualisation en temps réel.</p><p>Vous pouvez toujours cliquer sur Actualiser pour forcer une mise à jour.</p>`)}${panel("Comptes et accès",`<p>Les administrateurs peuvent créer des comptes, corriger leur nom ou leur e-mail, définir le rôle administrateur ou utilisateur, et activer ou désactiver un compte.</p><p>Un compte désactivé ne peut plus se connecter.</p>`)}${panel("Limites actuelles",`<p>L’import des anciennes données reste à ajouter. Les modifications des listes de référence ne sont pas encore journalisées.</p>`)}</div>`}
 
-(async()=>{try{if(!window.supabase)throw Error("Chargement de la bibliothèque Supabase impossible. Vérifiez votre connexion puis rechargez.");client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY);$("app").innerHTML='<main><h1>CRISTO</h1><p>Connexion à Supabase…</p></main>';await openSession()}catch(x){if(client)showLogin();else $("app").innerHTML='<main><h1>CRISTO</h1></main>';showStatus(x.message,true)}})();
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&profile)refresh(true)});
+
+(async()=>{try{if(!window.supabase)throw Error("Chargement de la bibliothèque Supabase impossible. Vérifiez votre connexion puis rechargez.");
+client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY,{auth:{autoRefreshToken:true,persistSession:true}});
+client.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"&&profile&&!loggingOut)sessionExpired()});
+$("app").innerHTML='<main><h1>CRISTO</h1><p>Connexion à Supabase…</p></main>';await openSession()}catch(x){if(client)showLogin();else $("app").innerHTML='<main><h1>CRISTO</h1></main>';showStatus(x.message,true)}})();
 </script>
 </body>
 </html>
