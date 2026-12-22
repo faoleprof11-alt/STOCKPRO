@@ -94,9 +94,10 @@ $("status").textContent=message;$("status").className=error?"error":"success"}
 async function ensureSession(){
 const{data:{session}}=await client.auth.getSession();
 if(!session)throw Error("SESSION_EXPIRED");
-const{data,error}=await client.from("profiles").select("id").eq("id",session.user.id).maybeSingle();
-if(error)throw error;
-if(!data)throw Error("SESSION_EXPIRED")}
+const{data,error}=await client.from("profiles").select("id,active").eq("id",session.user.id).maybeSingle();
+if(error)throw Error("Lecture du profil impossible : "+error.message);
+if(!data)throw Error("Profil introuvable pour "+session.user.id+" : ajoutez-le dans la table profiles.");
+if(data.active===false)throw Error("Ce compte est désactivé.")}
 
 function sessionExpired(){
 sessionEpoch++;user=null;profile=null;db={};stopRealtime();clearInterval(refreshTimer);
