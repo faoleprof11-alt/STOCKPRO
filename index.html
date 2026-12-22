@@ -161,7 +161,7 @@ $("app").innerHTML=`<div class="shell"><aside><h2>CRISTO</h2><nav>${Object.entri
 if(page==="dashboard")showDashboard();else if(page==="inventory")showInventory();else if(page==="accounts")showAccounts();else if(page==="audit")showAudit();else if(page==="settings")showSettings();else showList()}
 
 function showDashboard(){const inventory=inventoryRows(),entries=db.entries.filter(active).filter(matches),outputs=enrichedOutputs().filter(matches),transfers=sortRows(db.transfers.filter(active).filter(matches));
-const pending=db.invoice_lines.filter(line=>!line.closed&&Number(line.invoice_qty)>delivered(line.id));
+const pending=db.invoice_lines.filter(line=>!line.closed&&db.outputs.some(o=>active(o)&&o.invoice_line_id===line.id)&&Number(line.invoice_qty)>delivered(line.id));
 const limit=new Date();limit.setDate(limit.getDate()+30);const expirations=db.entries.filter(active).filter(r=>r.expiry&&r.expiry<=limit.toISOString().slice(0,10)&&matches(r));
 const indicators=[["Total entrées",units(entries)],["Total sorties — avances livrées",units(outputs)],["Total produits",db.products.length],["Stock disponible",units(inventory)],["Dépôts",db.depots.length],["Transferts",transfers.length]];
 $("content").innerHTML=filterBar()+`<p class="muted">Les dates filtrent les mouvements, pas les stocks actuels. Les unités différentes sont séparées. Les mouvements annulés sont exclus des totaux et du stock.</p><div class="vertical">${indicators.map(([t,v])=>`<section class="card metric">${t}<strong>${v}</strong></section>`).join("")}
